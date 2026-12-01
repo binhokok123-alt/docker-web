@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using webbanhang.Data;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -110,8 +112,12 @@ builder.Services.Configure<HostOptions>(options =>
 });
 
 builder.Services.AddDataProtection()
-    .PersistKeysToFileSystem(new DirectoryInfo("/app/dataprotection-keys"))
     .SetApplicationName("webbanhang");
+builder.Services.AddSingleton<IConfigureOptions<KeyManagementOptions>>(sp =>
+    new ConfigureOptions<KeyManagementOptions>(options =>
+    {
+        options.XmlRepository = new SqlServerXmlRepository(sp.GetRequiredService<IServiceScopeFactory>());
+    }));
 
 var app = builder.Build();
 
@@ -131,11 +137,12 @@ if (!app.Environment.IsDevelopment())
 }
 
 
-// Tự động chạy migration khi app khởi động
+// Tự động chạy migration khi app khởi động (bỏ qua khi chạy lệnh dotnet ef ở design-time)
 // Nếu database chưa có thì tạo mới, nếu có rồi thì cập nhật schema
 // Retry tối đa 10 lần, mỗi lần cách nhau 5 giây (phòng trường hợp sqlserver chưa sẵn sàng)
-using (var scope = app.Services.CreateScope())
+if (!EF.IsDesignTime)
 {
+    using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
     var retries = 10;
     while (retries > 0)

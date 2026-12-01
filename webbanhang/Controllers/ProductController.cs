@@ -8,12 +8,10 @@ namespace webbanhang.Controllers
     public class ProductController : Controller
     {
         private readonly ApplicationDbContext _context;
-        private readonly IWebHostEnvironment _env;
 
-        public ProductController(ApplicationDbContext context, IWebHostEnvironment env)
+        public ProductController(ApplicationDbContext context)
         {
             _context = context;
-            _env = env;
         }
 
         private bool IsAdmin()
@@ -21,6 +19,38 @@ namespace webbanhang.Controllers
             var username = HttpContext.Session.GetString("Username") 
                            ?? Request.Cookies["Username"];
             return string.Equals(username, "admin", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private async Task<string> SaveUploadedImageAsync(IFormFile imageFile)
+        {
+            using var ms = new MemoryStream();
+            await imageFile.CopyToAsync(ms);
+
+            var productImage = new ProductImage
+            {
+                ContentType = string.IsNullOrWhiteSpace(imageFile.ContentType)
+                    ? "application/octet-stream"
+                    : imageFile.ContentType,
+                Data = ms.ToArray()
+            };
+
+            _context.ProductImages.Add(productImage);
+            await _context.SaveChangesAsync();
+
+            return Url.Action(nameof(Image), "Product", new { id = productImage.Id })
+                   ?? $"/Product/Image/{productImage.Id}";
+        }
+
+        // GET: /Product/Image/5 (Phục vụ ảnh từ SQL Server để mọi Pod đều đọc được)
+        [HttpGet]
+        [ResponseCache(Duration = 86400, Location = ResponseCacheLocation.Any)]
+        public async Task<IActionResult> Image(int id)
+        {
+            var img = await _context.ProductImages
+                .AsNoTracking()
+                .FirstOrDefaultAsync(i => i.Id == id);
+            if (img == null) return NotFound();
+            return File(img.Data, img.ContentType);
         }
 
         // GET: /Product
@@ -44,28 +74,16 @@ namespace webbanhang.Controllers
         {
             if (!IsAdmin()) return RedirectToAction(nameof(Index));
 
+            if (!ModelState.IsValid) return View(product);
+
             if (imageFile != null && imageFile.Length > 0)
             {
-                var uploadsFolder = Path.Combine(_env.WebRootPath, "uploads");
-                Directory.CreateDirectory(uploadsFolder);
-
-                var fileName = Guid.NewGuid() + Path.GetExtension(imageFile.FileName);
-                var filePath = Path.Combine(uploadsFolder, fileName);
-
-                using var stream = new FileStream(filePath, FileMode.Create);
-                await imageFile.CopyToAsync(stream);
-
-                product.ImageUrl = "/uploads/" + fileName;
+                product.ImageUrl = await SaveUploadedImageAsync(imageFile);
             }
 
-            if (ModelState.IsValid)
-            {
-                _context.Products.Add(product);
-                await _context.SaveChangesAsync();
-                return RedirectToAction(nameof(Index));
-            }
-
-            return View(product);
+            _context.Products.Add(product);
+            await _context.SaveChangesAsync();
+            return RedirectToAction(nameof(Index));
         }
 
         // GET: /Product/Edit/5
@@ -87,28 +105,16 @@ namespace webbanhang.Controllers
 
             if (id != product.Id) return NotFound();
 
+            if (!ModelState.IsValid) return View(product);
+
             if (imageFile != null && imageFile.Length > 0)
             {
-                var uploadsFolder = Path.Combine(_env.WebRootPath, "uploads");
-                Directory.CreateDirectory(uploadsFolder);
-
-                var fileName = Guid.NewGuid() + Path.GetExtension(imageFile.FileName);
-                var filePath = Path.Combine(uploadsFolder, fileName);
-
-                using var stream = new FileStream(filePath, FileMode.Create);
-                await imageFile.CopyToAsync(stream);
-
-                product.ImageUrl = "/uploads/" + fileName;
+                product.ImageUrl = await SaveUploadedImageAsync(imageFile);
             }
 
-            if (ModelState.IsValid)
-            {
-                _context.Products.Update(product);
-                await _context.SaveChangesAsync();
-                return RedirectToAction(nameof(Index));
-            }
-
-            return View(product);
+            _context.Products.Update(product);
+            await _context.SaveChangesAsync();
+            return RedirectToAction(nameof(Index));
         }
 
         // GET: /Product/Delete/5
