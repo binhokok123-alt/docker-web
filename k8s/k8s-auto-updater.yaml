@@ -60,10 +60,13 @@ spec:
               while true; do
                 TOKEN=$(curl -s "https://auth.docker.io/token?service=registry.docker.io&scope=repository:thanhvippro/webbanhang:pull" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
                 if [ -n "$TOKEN" ]; then
-                  DIGEST=$(curl -s -I \
+                  DIGEST=$(curl -sI \
                     -H "Authorization: Bearer $TOKEN" \
-                    -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json" \
-                    "https://registry.docker.io/v2/thanhvippro/webbanhang/manifests/latest" \
+                    -H "Accept: application/vnd.oci.image.index.v1+json" \
+                    -H "Accept: application/vnd.oci.image.manifest.v1+json" \
+                    -H "Accept: application/vnd.docker.distribution.manifest.list.v2+json" \
+                    -H "Accept: application/vnd.docker.distribution.manifest.v2+json" \
+                    "https://registry-1.docker.io/v2/thanhvippro/webbanhang/manifests/latest" \
                     | tr -d '\r' | grep -i '^docker-content-digest:' | awk '{print $2}')
                   if [ -n "$DIGEST" ]; then
                     if [ -z "$PREV_DIGEST" ]; then
@@ -86,5 +89,5 @@ spec:
                     fi
                   fi
                 fi
-                sleep 15
+                sleep 40
               done
