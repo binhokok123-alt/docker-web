@@ -1,17 +1,34 @@
 services:
   webbanhang:
     image: thanhvippro/webbanhang:latest
-    # TỰ ĐỘNG HÓA CI/CD: Bắt buộc Docker Compose luôn kiểm tra và tải Image mới nhất từ Docker Hub
-    # về máy mỗi khi gõ 'docker compose up -d' (tránh việc Docker dùng lại bản image cũ lưu trong máy).
-    # -> Nếu sau này chỉ muốn tự build code tại máy mà không kéo từ mạng, bạn có thể xóa dòng này hoặc đổi thành: build
-    pull_policy: always
     build:
       context: .
       dockerfile: webbanhang/Dockerfile
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
     deploy:
       replicas: 3
+      update_config:
+        parallelism: 1            # Cập nhật tuần tự từng container một
+        delay: 10s                # Chờ 10s giữa mỗi đợt cập nhật
+        order: start-first        # Bật container mới healthy xong mới tắt container cũ (Zero-Downtime)
+        failure_action: rollback  # Tự động rollback về bản cũ nếu container mới lỗi
+        monitor: 15s              # Theo dõi container mới 15s sau khi start để đảm bảo ổn định
+        max_failure_ratio: 0      # Chỉ cần 1 container lỗi là rollback ngay
+      rollback_config:
+        parallelism: 1
+        delay: 5s
+        order: start-first
+        monitor: 10s
       restart_policy:
         condition: on-failure
+        delay: 5s
+        max_attempts: 3
     expose:
       - "8080"
     environment:
@@ -41,6 +58,10 @@ services:
     depends_on:
       - vault
     restart: "no"
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: none
     environment:
       - VAULT_ADDR=http://vault:8200
       - VAULT_TOKEN=root

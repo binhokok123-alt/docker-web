@@ -3,10 +3,11 @@ kind: Service
 metadata:
   name: webbanhang
 spec:
-  type: NodePort
+  type: LoadBalancer
   selector:
     app: webbanhang
   ports:
-    - port: 8080
+    - name: http
+      port: 30080
       targetPort: 8080
       nodePort: 30080

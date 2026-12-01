@@ -1,5 +1,8 @@
 services:
   webbanhang:
+    # Tự động tải Image mới nhất khi chạy bằng 'docker compose up -d'
+    # (Tách sang file override để 'docker stack deploy -c docker-compose.yml' của Docker Swarm không báo lỗi schema)
+    pull_policy: always
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - ASPNETCORE_HTTP_PORTS=8080

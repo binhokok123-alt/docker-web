@@ -15,6 +15,10 @@ RUN dotnet publish "webbanhang.csproj" -c Release -o /app/publish /p:UseAppHost=
 FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS final
 WORKDIR /app
 
+# Cài đặt curl để phục vụ Docker Healthcheck trong quá trình Rolling Update (Swarm/Compose)
+RUN apt-get update && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/*
+
 # Tạo thư mục uploads để lưu ảnh sản phẩm
 RUN mkdir -p /app/wwwroot/uploads
 

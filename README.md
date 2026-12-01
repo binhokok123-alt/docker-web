@@ -14,6 +14,7 @@ Dự án website bán hàng viết bằng **ASP.NET Core 9** kết nối **Micro
 7. [Tự động co giãn theo tải (Auto-Scaling & HPA)](#6-tự-động-co-giãn-theo-tải-auto-scaling--hpa)
 8. [Hệ thống Giám sát & Dashboard (Prometheus & Grafana)](#7-hệ-thống-giám-sát--dashboard-prometheus--grafana-monitoring)
 9. [Bảo mật & Quản lý Bí mật tập trung (HashiCorp Vault)](#8-bảo-mật--quản-lý-bí-mật-tập-trung-hashicorp-vault---devsecops)
+10. [Cập nhật không gián đoạn (Zero-Downtime Rolling Update & Rollback)](#9-cập-nhật-không-gián-đoạn-zero-downtime-rolling-update--rollback)
 
 ---
 
@@ -455,3 +456,35 @@ Dự án áp dụng giải pháp quản trị bí mật chuẩn Enterprise **Has
    kubectl logs -l app=webbanhang | Select-String "VAULT"
    ```
    👉 Sẽ in ra: `[VAULT] Ket noi HashiCorp Vault thanh cong! Da lay chuoi ket noi DB tu Vault.`
+
+---
+
+## 9. Cập nhật không gián đoạn (Zero-Downtime Rolling Update & Rollback)
+
+Dự án đã tích hợp sẵn cấu hình **Zero-Downtime Rolling Update** ở tầng ứng dụng, Docker Swarm và Kubernetes:
+* **Tầng ứng dụng (`Program.cs` & `Dockerfile`):**
+  * Endpoint Health Check `/health` cho Docker Swarm & Kubernetes Probes.
+  * Graceful Shutdown (`ShutdownTimeout = 25s`) xử lý nốt request đang chạy trước khi tắt.
+
+### PHẦN 1: Rolling Update trên Docker Swarm
+File `docker-compose.yml` đã cấu hình sẵn `healthcheck`, `update_config` (`order: start-first`, `parallelism: 1`, `delay: 10s`, `failure_action: rollback`) và `rollback_config`:
+```powershell
+# Cập nhật sang image mới:
+docker service update --image thanhvippro/webbanhang:<tag_moi> myapp_webbanhang
+
+# Rollback về phiên bản trước:
+docker service rollback myapp_webbanhang
+```
+
+### PHẦN 2: Rolling Update trên Kubernetes
+File `k8s/webbanhang-deployment.yaml` cấu hình `maxUnavailable: 0`, `maxSurge: 1`, `minReadySeconds: 10`, `lifecycle.preStop` (`sleep 5`) và đầy đủ `startupProbe`/`readinessProbe`/`livenessProbe` qua `/health`:
+```powershell
+# Cập nhật sang image mới:
+kubectl set image deployment/webbanhang webbanhang=thanhvippro/webbanhang:<tag_moi>
+kubectl rollout status deployment/webbanhang
+
+# Xem lịch sử & Rollback về phiên bản trước:
+kubectl rollout history deployment/webbanhang
+kubectl rollout undo deployment/webbanhang
+```
+> **Tự động hóa với CI/CD:** Khi push code lên nhánh `main`, GitHub Actions đẩy image mới lên Docker Hub. Pod `k8s-auto-updater` sẽ phát hiện digest mới, cập nhật bằng digest bất biến (`@sha256:...`), theo dõi `kubectl rollout status` và tự động `kubectl rollout undo` nếu bản mới lỗi.

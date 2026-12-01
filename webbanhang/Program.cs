@@ -102,6 +102,12 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
 builder.Services.AddControllersWithViews();
 builder.Services.AddSession();
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddHealthChecks();
+builder.Services.Configure<HostOptions>(options =>
+{
+    // Thời gian tối đa chờ xử lý nốt các request đang chạy trước khi tắt (Graceful Shutdown)
+    options.ShutdownTimeout = TimeSpan.FromSeconds(25);
+});
 
 builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo("/app/dataprotection-keys"))
@@ -165,6 +171,9 @@ app.UseRouting();
 app.UseSession();
 app.UseAuthorization();
 app.MapStaticAssets();
+
+// Endpoint Health Check nhẹ cho Docker Swarm & Kubernetes Probes
+app.MapHealthChecks("/health");
 
 app.MapControllerRoute(
     name: "default",
