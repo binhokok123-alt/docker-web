@@ -69,22 +69,26 @@ spec:
                     "https://registry-1.docker.io/v2/thanhvippro/webbanhang/manifests/latest" \
                     | tr -d '\r' | grep -i '^docker-content-digest:' | awk '{print $2}')
                   if [ -n "$DIGEST" ]; then
-                    if [ -z "$PREV_DIGEST" ]; then
-                      PREV_DIGEST="$DIGEST"
-                      echo "Initial image digest detected: $DIGEST"
-                    elif [ "$PREV_DIGEST" != "$DIGEST" ]; then
-                      echo "NEW IMAGE DETECTED ON DOCKER HUB!"
-                      echo "Old digest: $PREV_DIGEST"
-                      echo "New digest: $DIGEST"
-                      PREV_DIGEST="$DIGEST"
-                      kubectl set image deployment/webbanhang webbanhang="thanhvippro/webbanhang@${DIGEST}"
-                      kubectl annotate deployment/webbanhang kubernetes.io/change-cause="Auto-update to ${DIGEST}" --overwrite
-                      echo "Waiting for Zero-Downtime Rolling Update..."
-                      if kubectl rollout status deployment/webbanhang --timeout=180s; then
-                        echo "Rolling Update completed successfully!"
+                    TARGET_IMAGE="thanhvippro/webbanhang@${DIGEST}"
+                    CURRENT_IMAGE=$(kubectl get deployment webbanhang -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null)
+                    if [ "$PREV_DIGEST" != "$DIGEST" ] && [ -n "$CURRENT_IMAGE" ]; then
+                      if [ "$CURRENT_IMAGE" = "$TARGET_IMAGE" ]; then
+                        PREV_DIGEST="$DIGEST"
+                        echo "Already running latest digest: $DIGEST"
                       else
-                        echo "Rolling Update FAILED! Triggering automatic rollback..."
-                        kubectl rollout undo deployment/webbanhang
+                        echo "NEW IMAGE DETECTED ON DOCKER HUB!"
+                        echo "Current image: $CURRENT_IMAGE"
+                        echo "Target image : $TARGET_IMAGE"
+                        PREV_DIGEST="$DIGEST"
+                        kubectl set image deployment/webbanhang webbanhang="$TARGET_IMAGE"
+                        kubectl annotate deployment/webbanhang kubernetes.io/change-cause="Auto-update to ${DIGEST}" --overwrite
+                        echo "Waiting for Zero-Downtime Rolling Update..."
+                        if kubectl rollout status deployment/webbanhang --timeout=180s; then
+                          echo "Rolling Update completed successfully!"
+                        else
+                          echo "Rolling Update FAILED! Triggering automatic rollback..."
+                          kubectl rollout undo deployment/webbanhang
+                        fi
                       fi
                     fi
                   fi
