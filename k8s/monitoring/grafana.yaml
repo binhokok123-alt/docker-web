@@ -1,43 +1,51 @@
-apiVersion: v1
-kind: ConfigMap
+# 1. ConfigMap cấu hình sẵn nguồn dữ liệu Prometheus cho Grafana
+apiVersion: v1                       # phiên bản API của Kubernetes cho ConfigMap
+kind: ConfigMap                      # loại tài nguyên lưu file cấu hình
 metadata:
-  name: grafana-datasources
-  namespace: default
+  name: grafana-datasources          # tên ConfigMap (sẽ được mount ở phần Deployment bên dưới)
+  namespace: default                 # đặt trong namespace mặc định
 data:
-  prometheus.yaml: |
-    apiVersion: 1
+  prometheus.yaml: |                 # tên file sẽ tạo ra trong thư mục datasources của Grafana
+    apiVersion: 1                    # chuẩn provisioning v1 của Grafana
     datasources:
-      - name: Prometheus
-        type: prometheus
-        access: proxy
-        url: http://prometheus:9090
-        isDefault: true
-        editable: true
+      - name: Prometheus             # tên hiển thị của nguồn dữ liệu
+        uid: Prometheus              # mã định danh cố định để 4 biểu đồ bên dưới trỏ đúng vào đây
+        type: prometheus             # loại datasource là Prometheus
+        access: proxy                # Grafana gọi Prometheus qua mạng nội bộ K8s thay cho trình duyệt
+        url: http://prometheus:9090  # địa chỉ Service prometheus cổng 9090 trong cụm K8s
+        isDefault: true              # đặt làm nguồn dữ liệu mặc định
+        editable: true               # cho phép chỉnh sửa trực tiếp trên giao diện Grafana
 ---
+# 2. ConfigMap chỉ đường dẫn thư mục chứa file Dashboard JSON
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: grafana-dashboards-provisioning
   namespace: default
 data:
-  dashboards.yaml: |
+  dashboards.yaml: |                 # file khai báo nguồn nạp Dashboard tự động
     apiVersion: 1
     providers:
-      - name: 'default'
-        orgId: 1
-        folder: ''
-        type: file
-        disableDeletion: false
-        editable: true
+      - name: 'default'              # tên bộ nạp dashboard
+        orgId: 1                     # ID tổ chức mặc định trong Grafana
+        folder: ''                   # để trống = hiển thị ở thư mục gốc mục Dashboards
+        type: file                   # đọc dashboard từ file JSON trên ổ đĩa
+        disableDeletion: false       # cho phép xóa dashboard nếu muốn
+        editable: true               # cho phép sửa dashboard trên giao diện
         options:
-          path: /var/lib/grafana/dashboards
+          path: /var/lib/grafana/dashboards  # thư mục Grafana quét để nạp file webbanhang-hpa.json
 ---
+# 3. ConfigMap chứa file JSON của Dashboard "WebBanHang - Giam Sat Tai & HPA"
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: grafana-dashboard-webbanhang
   namespace: default
 data:
+  # Panel 1 (dòng 59 -> 101): Số Pod WebBanHang đang Running
+  # Panel 2 (dòng 102 -> 139): CPU Pod WebBanHang vs Ngưỡng HPA 50%
+  # Panel 3 (dòng 140 -> 177): RAM tiêu thụ (WebBanHang & SQL Server)
+  # Panel 4 (dòng 178 -> 207): Lưu lượng mạng (Network Traffic)
   webbanhang-hpa.json: |
     {
       "annotations": { "list": [] },
@@ -82,7 +90,7 @@ data:
             {
               "datasource": { "type": "prometheus", "uid": "Prometheus" },
               "editorMode": "code",
-              "expr": "count(kube_pod_status_phase{pod=~\"webbanhang-.*\", phase=\"Running\"})",
+              "expr": "sum(kube_pod_status_phase{pod=~\"webbanhang-.*\", phase=\"Running\"})",
               "legendFormat": "Pods Running",
               "range": true,
               "refId": "A"
@@ -112,7 +120,7 @@ data:
             {
               "datasource": { "type": "prometheus", "uid": "Prometheus" },
               "editorMode": "code",
-              "expr": "sum(rate(container_cpu_usage_seconds_total{container=\"webbanhang\"}[1m])) by (pod)",
+              "expr": "sum(rate(container_cpu_usage_seconds_total{container=\"webbanhang\"}[1m])) by (pod) / 0.1",
               "legendFormat": "{{pod}}",
               "range": true,
               "refId": "A"
@@ -120,8 +128,8 @@ data:
             {
               "datasource": { "type": "prometheus", "uid": "Prometheus" },
               "editorMode": "code",
-              "expr": "0.05",
-              "legendFormat": "Nguong Scale HPA (50% = 0.05 core)",
+              "expr": "0.5",
+              "legendFormat": "Nguong Scale HPA (50% = 50m / 100m)",
               "range": true,
               "refId": "B"
             }
@@ -210,39 +218,40 @@ data:
       "version": 1
     }
 ---
-apiVersion: apps/v1
-kind: Deployment
+# 4. Deployment tạo và quản lý Pod chạy Grafana
+apiVersion: apps/v1                  # phiên bản API của Deployment
+kind: Deployment                     # loại tài nguyên quản lý vòng đời Pod
 metadata:
-  name: grafana
+  name: grafana                      # tên Deployment
   namespace: default
 spec:
-  replicas: 1
+  replicas: 1                        # chạy 1 Pod Grafana
   selector:
     matchLabels:
-      app: grafana
+      app: grafana                   # chọn quản lý các Pod có nhãn app=grafana
   template:
     metadata:
       labels:
-        app: grafana
+        app: grafana                 # gắn nhãn app=grafana cho Pod được tạo ra
     spec:
       containers:
-        - name: grafana
-          image: grafana/grafana:latest
+        - name: grafana              # tên container bên trong Pod
+          image: grafana/grafana:latest  # kéo image Grafana mới nhất từ Docker Hub
           ports:
-            - containerPort: 3000
-          env:
+            - containerPort: 3000    # cổng web mặc định bên trong container Grafana
+          env:                       # các biến môi trường cấu hình Grafana
             - name: GF_SECURITY_ADMIN_PASSWORD
-              value: "admin"
+              value: "admin"         # đặt mật khẩu đăng nhập tài khoản admin là admin
             - name: GF_USERS_ALLOW_SIGN_UP
-              value: "false"
-          volumeMounts:
+              value: "false"         # tắt chức năng tự đăng ký tài khoản mới
+          volumeMounts:              # gắn 3 ConfigMap vào các thư mục tương ứng trong container
             - name: grafana-datasources
-              mountPath: /etc/grafana/provisioning/datasources
+              mountPath: /etc/grafana/provisioning/datasources  # nạp file kết nối Prometheus
             - name: grafana-dashboards-provisioning
-              mountPath: /etc/grafana/provisioning/dashboards
+              mountPath: /etc/grafana/provisioning/dashboards   # nạp cấu hình đường dẫn dashboard
             - name: grafana-dashboard-webbanhang
-              mountPath: /var/lib/grafana/dashboards
-      volumes:
+              mountPath: /var/lib/grafana/dashboards            # nạp file webbanhang-hpa.json
+      volumes:                       # khai báo 3 volume lấy dữ liệu từ 3 ConfigMap ở trên
         - name: grafana-datasources
           configMap:
             name: grafana-datasources
@@ -253,16 +262,18 @@ spec:
           configMap:
             name: grafana-dashboard-webbanhang
 ---
+# 5. Service mở cổng truy cập Grafana từ trình duyệt Windows
 apiVersion: v1
-kind: Service
+kind: Service                        # loại tài nguyên mở mạng/cân bằng tải cho Pod
 metadata:
-  name: grafana
+  name: grafana                      # tên Service
   namespace: default
 spec:
-  type: NodePort
+  type: LoadBalancer                 # Docker Desktop tự map thẳng ra localhost mà không cần port-forward
   selector:
-    app: grafana
+    app: grafana                     # chuyển lưu lượng vào Pod có nhãn app=grafana
   ports:
-    - port: 3000
-      targetPort: 3000
-      nodePort: 32000
+    - name: http
+      port: 32000                    # cổng truy cập từ ngoài máy Windows (http://localhost:32000)
+      targetPort: 3000               # chuyển tiếp vào cổng 3000 của container Grafana
+      nodePort: 32000                # cổng NodePort cố định trên node K8s
