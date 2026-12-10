@@ -6,20 +6,21 @@ services:
       dockerfile: webbanhang/Dockerfile
     stop_grace_period: 30s
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      test: [ "CMD", "curl", "-fsS", "http://localhost:8080/health" ]
       interval: 5s
       timeout: 3s
       retries: 5
       start_period: 20s
     deploy:
       replicas: 3
+      # Swarm từ dòng 16 đến 33 còn vault từ 63 đến 33
       update_config:
-        parallelism: 1            # Cập nhật tuần tự từng container một
-        delay: 10s                # Chờ 10s giữa mỗi đợt cập nhật
-        order: start-first        # Bật container mới healthy xong mới tắt container cũ (Zero-Downtime)
-        failure_action: rollback  # Tự động rollback về bản cũ nếu container mới lỗi
-        monitor: 15s              # Theo dõi container mới 15s sau khi start để đảm bảo ổn định
-        max_failure_ratio: 0      # Chỉ cần 1 container lỗi là rollback ngay
+        parallelism: 1 # Cập nhật tuần tự từng container một
+        delay: 10s # Chờ 10s giữa mỗi đợt cập nhật
+        order: start-first # Bật container mới healthy xong mới tắt container cũ (Zero-Downtime)
+        failure_action: rollback # Tự động rollback về bản cũ nếu container mới lỗi
+        monitor: 15s # Theo dõi container mới 15s sau khi start để đảm bảo ổn định
+        max_failure_ratio: 0 # Chỉ cần 1 container lỗi là rollback ngay
       rollback_config:
         parallelism: 1
         delay: 5s
@@ -66,11 +67,7 @@ services:
       - VAULT_ADDR=http://vault:8200
       - VAULT_TOKEN=root
     entrypoint: >
-      /bin/sh -c "
-      sleep 3;
-      vault kv put secret/webbanhang ConnectionStrings__DefaultConnection='Server=sqlserver,1433;Database=WebBanHang-docker;User Id=sa;Password=Binhok@123456;TrustServerCertificate=True';
-      echo 'Secret da duoc tao trong Vault thanh cong!';
-      "
+      /bin/sh -c " sleep 3; vault kv put secret/webbanhang ConnectionStrings__DefaultConnection='Server=sqlserver,1433;Database=WebBanHang-docker;User Id=sa;Password=Binhok@123456;TrustServerCertificate=True'; echo 'Secret da duoc tao trong Vault thanh cong!'; "
 
   nginx:
     image: nginx:alpine
@@ -91,7 +88,7 @@ services:
     volumes:
       - sqldata:/var/opt/mssql
     healthcheck:
-      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P Binhok@123456 -Q 'SELECT 1' -No || exit 1"]
+      test: [ "CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P Binhok@123456 -Q 'SELECT 1' -No || exit 1" ]
       interval: 10s
       retries: 10
       start_period: 30s

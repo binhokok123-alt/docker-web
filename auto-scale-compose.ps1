@@ -1,7 +1,7 @@
 # Script Mo phong HPA (Auto-Scaling) cho Docker Compose
 
-$MIN_REPLICAS = 2
-$MAX_REPLICAS = 5
+$MIN_REPLICAS = 2 # so luong Pod ban dau
+$MAX_REPLICAS = 5 # so luong sau khi hpa kich hoat
 $SCALE_UP_THRESHOLD = 40.0   # Neu CPU trung binh vuot 40% thi scale up
 $SCALE_DOWN_THRESHOLD = 15.0 # Neu CPU trung binh duoi 15% thi scale down
 $COOLDOWN_SECONDS = 15       # Thoi gian cho sau khi scale
